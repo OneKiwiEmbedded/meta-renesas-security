@@ -33,7 +33,9 @@ meta-renesas-security/
     linux-renesas/onekiwi-rzv2h-tpm.dtsi  tắt &spi1, bật &spi0 + tpm@0 (1 MHz)
     linux-renesas/0001-spi-rspi-v2h-fix-PIO-lost-interrupt-and-RX-overrun.patch
   docs/REPORT_TPM_V2H_5.2.md              báo cáo test 13 bước
-  test/tpm_test_v2h.sh                    script test trên board
+  test/tpm_test_v2h.sh                    script test TPM 13 bước trên board
+  test/chipdna_test.py                    test ChipDNA DS2477 + DS28E50 (python3, chỉ đọc)
+  test/i2c_scan.py                        quét I2C (có General Call cho DS2477)
   test/logs/                              log test gốc
 ```
 
@@ -121,6 +123,22 @@ sh tpm_test_v2h.sh after    # bước 12B + dọn dẹp -> /home/root/tpm_test_v
 ```
 
 Kết quả mong đợi: [docs/REPORT_TPM_V2H_5.2.md](docs/REPORT_TPM_V2H_5.2.md), log mẫu trong `test/logs/`.
+
+### ChipDNA (DS2477 + DS28E50) – python
+
+DS2477 (U12) nằm trên **I2C8** (`11c01000`, P0_6/P0_7, qua TXS0102 U22). Sau khi
+cấp nguồn, DS2477 chỉ trả lời địa chỉ General Call `0x00`; phải gửi lệnh Read Status
+(`0xAA`) một lần thì nó mới chuyển sang `0x23` – vì vậy `i2cdetect` thường **không thấy**
+chip. Hai script dưới tự làm bước này:
+
+```sh
+python3 i2c_scan.py 8          # quét i2c-8, thấy 0x23
+python3 chipdna_test.py 8      # đọc status, ROM ID DS2477 và DS28E50 (chỉ đọc)
+```
+
+Kết quả mẫu (`test/logs/chipdna_v2h.log`): DS2477 ROM `20 17 6b 16 00 00 00 61`,
+DS28E50 ROM `05 d1 43 49 00 00 00 ee`, CRC8 OK. Script viết cho V2L (mặc định bus 3)
+nên trên V2H **phải truyền số bus 8**.
 
 ## 6. Xử lý lỗi
 
