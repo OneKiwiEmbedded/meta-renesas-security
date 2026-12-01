@@ -1,0 +1,62 @@
+Sun Sep 20 10:46:54 UTC 2020
+Linux onekiwi-rzv2h-4gb 5.10.145-cip17-yocto-standard #1 SMP PREEMPT Fri Nov 21 03:46:06 UTC 2025 aarch64 GNU/Linux
+
+================ 12B. Persistent key after reboot ================
+$ tpm2_getcap handles-persistent
+- 0x81000001
+rc=0
+$ tpm2_readpublic -c 0x81000001 -f pem -o after.pem
+name: 000b2807d141f7e49e11e390b2582886515d996f1a27e1ab1866e4669a035abec319
+qualified name: 000bc26150db3f1cd1f83c4b88197f37cc7fc06e621463d70dc5640e2c8d0986b46b
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent|sensitivedataorigin|userwithauth|restricted|decrypt
+  raw: 0x30072
+type:
+  value: ecc
+  raw: 0x23
+curve-id:
+  value: NIST p256
+  raw: 0x3
+kdfa-alg:
+  value: null
+  raw: 0x10
+kdfa-halg:
+  value: (null)
+  raw: 0x0
+scheme:
+  value: null
+  raw: 0x10
+scheme-halg:
+  value: (null)
+  raw: 0x0
+sym-alg:
+  value: aes
+  raw: 0x6
+sym-mode:
+  value: cfb
+  raw: 0x43
+sym-keybits: 128
+x: fe6d120e78633b6b89d08416f1f416f5a203f85b669d25413c85997361cec38e
+y: c6c8fa9a65abb4f5992100232967c5cb3c2e0974f270af86a5616299a7ec9f60
+rc=0
+$ sha256sum /home/root/persist_before.pem after.pem
+01aeded383169d10b670d30ff76ee5975e6e8d852b1921df7b6ebde935aed833  /home/root/persist_before.pem
+01aeded383169d10b670d30ff76ee5975e6e8d852b1921df7b6ebde935aed833  after.pem
+rc=0
+
+================ 12C. Cleanup ================
+$ tpm2_evictcontrol -C o -c 0x81000001
+persistent-handle: 0x81000001
+action: evicted
+rc=0
+$ rm -f /home/root/persist_before.pem
+rc=0
+$ tpm2_getcap handles-persistent
+rc=0
+$ cd ~ && rm -rf /home/root/tpmtest
+rc=0
+
+ALL DONE

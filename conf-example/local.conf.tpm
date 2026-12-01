@@ -1,0 +1,15 @@
+
+# ===================== TPM 2.0 (meta-renesas-security) =====================
+# Nối khối này vào CUỐI build/conf/local.conf
+#   tpm2-tools / tpm2-abrmd / libtss2-* : từ meta-security/meta-tpm (dunfell)
+#   libtss2-tcti-device phải ghi rõ vì tpm2-tools dlopen() lúc chạy
+#   i2c-tools : để scan DS2477 / MAXQ1065 sau này
+IMAGE_INSTALL_append = " \
+    tpm2-tools \
+    tpm2-abrmd \
+    libtss2 \
+    libtss2-mu \
+    libtss2-tcti-device \
+    i2c-tools \
+"
+# ===========================================================================

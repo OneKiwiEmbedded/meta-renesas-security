@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * TPM 2.0 (SLM9670 footprint / SEALSQ QVault TPM 183) on RSPI0
+ * OneKiwi SOM RZ/V2H - SDK 5.20 (kernel 5.10, driver spi-rspi-v2h)
+ *
+ * Schematic net    RZ/V2H pin   Function
+ *   SPI1_MOSI      P9_0         MOSIA  (RSPI0, func 1)
+ *   SPI1_MISO      P9_1         MISOA  (RSPI0, func 1)
+ *   SPI1_MCLK      P9_2         RSPCKA (RSPI0, func 1)
+ *   SPI1_SSL0      P9_3         GPIO chip-select (TPM TIS needs CS held
+ *                               across wait-state polling; native SSL is
+ *                               released when SPE is cleared per message)
+ *   IRQ6/P96       P9_6         SLM_IRQ# - optional, polling by default
+ *   SPI1_SSL2/P95  P9_5         SLM_RST# - left untouched
+ *
+ * NOTE: the net name "SPI1" is the schematic's name only. The "A" pin group
+ * (MOSIA/MISOA/RSPCKA/SSLA0) belongs to RSPI0 = spi0 @ 0x12800000.
+ * The board DTS enables &spi1 (RSPI1 @ 0x12800400) with these pins, which
+ * gives "receive timeout / SPI transfer failed: -110" -> disabled here.
+ *
+ * Appended to onekiwi-rzv2h-{4gb,8gb}.dts by meta-renesas-security.
+ */
+
+&spi1 {
+	status = "disabled";
+};
+
+&pinctrl {
+	spi0_tpm_pins: spi0-tpm {
+		pinmux = <RZG2L_PORT_PINMUX(9, 0, 1)>,	/* MOSIA  */
+			 <RZG2L_PORT_PINMUX(9, 1, 1)>,	/* MISOA  */
+			 <RZG2L_PORT_PINMUX(9, 2, 1)>;	/* RSPCKA */
+	};
+};
+
+&spi0 {
+	pinctrl-0 = <&spi0_tpm_pins>;
+	pinctrl-names = "default";
+	cs-gpios = <&pinctrl RZG2L_GPIO(9, 3) GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	tpm: tpm@0 {
+		compatible = "infineon,slb9670", "tcg,tpm_tis-spi";
+		reg = <0>;
+		/* Bring-up at 1 MHz; raise to 10-20 MHz once stable (TPM max 33 MHz) */
+		spi-max-frequency = <1000000>;
+
+		/* Enable after polling mode works:
+		interrupt-parent = <&pinctrl>;
+		interrupts = <RZG2L_GPIO(9, 6) IRQ_TYPE_LEVEL_LOW>;
+		*/
+	};
+};

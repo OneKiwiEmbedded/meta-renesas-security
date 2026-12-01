@@ -1,0 +1,80 @@
+From: quangdinhxuan
+Subject: [PATCH] spi: rspi-v2h: fix PIO lost interrupt and RX FIFO overrun
+
+The RSPI rx/tx interrupts are edge (pulse) interrupts. The driver read
+SPSR and only then enabled SPRIE/SPTIE, so a flag set in between was
+never signalled and the transfer waited 10 s ("receive timeout N").
+tpm_tis_spi (many short transfers) hit this on almost every probe.
+Poll SPSR instead (100 ms timeout).
+
+PIO also wrote all TX words before reading any RX word, which overruns
+the RX FIFO for transfers longer than it (no DMA -> 64-byte TPM frames
+go through PIO). Transfer one word out / one word in.
+
+---
+--- a/drivers/spi/spi-rspi-v2h.c
++++ b/drivers/spi/spi-rspi-v2h.c
+@@ -13,6 +13,7 @@
+ #include <linux/interrupt.h>
+ #include <linux/platform_device.h>
+ #include <linux/io.h>
++#include <linux/iopoll.h>
+ #include <linux/clk.h>
+ #include <linux/dmaengine.h>
+ #include <linux/dma-mapping.h>
+@@ -276,19 +277,22 @@
+ 	rspi_write32(rspi, rspi_read32(rspi, RSPI_SPCR) & ~disable, RSPI_SPCR);
+ }
+ 
++/*
++ * The RSPI rx/tx interrupts are edge (pulse) interrupts. Reading SPSR and
++ * only then enabling SPRIE/SPTIE races with the flag being set in between:
++ * the pulse is lost and the transfer hangs for 10 s ("receive timeout N").
++ * PIO is only used for transfers <= FIFO size, so poll SPSR instead.
++ */
+ static int rspi_wait_for_interrupt(struct rspi_data *rspi, u16 wait_mask,
+ 							u32 enable_bit)
+ {
++	u16 spsr;
+ 	int ret;
+ 
+-	rspi->spsr = rspi_read16(rspi, RSPI_SPSR);
+-	if (rspi->spsr & wait_mask)
+-		return 0;
+-	rspi_enable_irq(rspi, enable_bit);
+-	ret = wait_event_timeout(rspi->wait, rspi->spsr & wait_mask, 10 * HZ);
+-	if (ret == 0 && !(rspi->spsr & wait_mask))
+-		return -ETIMEDOUT;
+-	return 0;
++	ret = readw_poll_timeout(rspi->addr + RSPI_SPSR, spsr,
++				 spsr & wait_mask, 1, 100000);
++	rspi->spsr = spsr;
++	return ret;
+ }
+ 
+ static inline int rspi_wait_for_tx_empty(struct rspi_data *rspi)
+@@ -367,18 +371,20 @@
+ 	default:
+ 		return -EINVAL;
+ 	}
++	/*
++	 * One word out, one word in: writing all TX words first overruns the
++	 * RX FIFO for transfers longer than it (DMA is not available, so PIO
++	 * also handles e.g. 64-byte TPM frames).
++	 */
+ 	for (count = 0; count < words; count++) {
+ 		if (tx) {
+ 			ret = rspi_wait_for_tx_empty(rspi);
+ 			if (ret < 0) {
+-				dev_err(&rspi->ctlr->dev, "transmit timeout\n");
++				dev_err(&rspi->ctlr->dev, "transmit timeout %d\n", count);
+ 				return ret;
+ 			}
+ 			tx_fifo(rspi, tx, count);
+ 		}
+-	}
+-
+-	for (count = 0; count < words; count++) {
+ 		if (rx) {
+ 			ret = rspi_wait_for_rx_full(rspi);
+ 			if (ret < 0) {

@@ -1,0 +1,42 @@
+Sun Sep 20 10:45:54 UTC 2020
+5.10.145-cip17-yocto-standard
+
+[1. Khoi tao DS2477 (General Call 0x00 -> 0x23) tren i2c-8]
+  General call 0x00: khong ACK (chip da o 0x23 tu truoc, hoac khong co chip)
+
+[2. DS2477 Read Status (0xAA)]
+  Result: 0xaa (OK)
+  Page protection (page 0..8): 00 00 00 00 01 01 01 20 20
+
+[3. DS2477 ROM ID / MAN ID (Read Memory page 7)]
+  Result: 0xaa (OK)
+  MAN ID : 00 00
+  ROM ID : 20 17 6b 16 00 00 00 61   CRC8 OK
+
+[4. DS2477 Read RNG (16 byte)]
+  Result: 0xaa (OK)
+  RNG    : 42 3c 36 0c a4 dc 5c c3 64 a2 aa 92 f0 4d 37 f9
+  RNG #2 : 20 28 79 02 49 08 43 2e 4c 78 96 f0 f2 5c fb ca   (khac lan 1 -> OK)
+
+[5. Cau hinh 1-Wire master (volatile): standard speed, timing preset 6, RPUP]
+  Write RPUP_BUF: 0xaa (OK)
+
+[6. 1-Wire Reset (tim thiet bi tren DS_1W)]
+  Result: 0xaa (OK)   status=0x0a  presence(PPD)=1  short(SD)=0  level(LL)=1
+
+[7. Kich hoat ROM ID DS28E50 (Skip ROM + Read Status gia)]
+
+[8. 1-Wire Search (0xF0) -> ROM ID DS28E50]
+  ROM ID : 05 d1 43 49 00 00 00 ee   family=0x05  CRC8 OK
+
+KET QUA: DS2477 OK, DS28E50 OK (1 chip)
+exit=0
+     0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
+00:          -- -- -- -- -- -- -- -- -- -- -- -- -- 
+10: -- 11 12 -- -- -- -- -- -- -- -- -- -- -- -- -- 
+20: -- -- -- 23 -- -- -- -- -- -- -- -- -- -- -- -- 
+30: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 
+40: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 
+50: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 
+60: -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 6f 
+70: -- -- -- -- -- -- -- --                         
