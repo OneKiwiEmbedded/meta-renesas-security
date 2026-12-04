@@ -1,0 +1,43 @@
+
+[1. Khoi tao DS2477 (General Call 0x00 -> 0x23) tren i2c-8]
+  General call 0x00: khong ACK (chip da o 0x23 tu truoc, hoac khong co chip)
+
+[2. DS2477 Read Status (0xAA)]
+  Result: 0xaa (OK)
+  Page protection (page 0..8): 00 00 00 00 01 01 01 20 20
+
+[3. DS2477 ROM ID / MAN ID (Read Memory page 7)]
+  Result: 0xaa (OK)
+  MAN ID : 00 00
+  ROM ID : 20 5e d7 17 00 00 00 63   CRC8 OK
+
+[4. DS2477 Read RNG (16 byte)]
+  Result: 0xaa (OK)
+  RNG    : bd 00 a5 12 15 74 e1 0e c1 0f 2a 78 8d 62 6e 52
+  RNG #2 : 14 c3 9c 56 b9 c6 78 8b b3 f0 35 88 0a d7 61 d1   (khac lan 1 -> OK)
+
+[5. Cau hinh 1-Wire master (volatile): standard speed, timing preset 6, RPUP]
+  Write RPUP_BUF: 0xaa (OK)
+
+[6. 1-Wire Reset (tim thiet bi tren DS_1W)]
+  Result: 0xaa (OK)   status=0x08  presence(PPD)=0  short(SD)=0  level(LL)=1
+  -> KHONG co thiet bi 1-Wire tren DS_1W (chua gan DS28E50?)
+
+KET QUA: DS2477 OK, DS28E50 khong thay
+
+=== /dev/i2c-8 ===
+      0  1  2  3  4  5  6  7  8  9  a  b  c  d  e  f
+00:                          -- -- -- -- -- -- -- --
+10:  -- 11 12 -- -- -- -- -- -- -- -- -- -- -- -- --
+20:  -- -- -- 23 -- -- -- -- -- -- -- -- -- -- -- --
+30:  -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+40:  -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+50:  -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- --
+60:  -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- 6f
+70:  -- -- -- -- -- -- -- --                        
+  0x11  unknown
+  0x12  unknown
+  0x23  unknown
+  0x6f  unknown
+
+DS2477 (0x23 on i2c-8): FOUND  Read Status: 0a aa 00 00 00 00 01 01 01 20 20 (OK)

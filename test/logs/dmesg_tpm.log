@@ -1,0 +1,6 @@
+[    4.278985] rzv2h_rspi 12800000.spi: dma_request_slave_channel_compat failed
+[    4.286025] rzv2h_rspi 12800000.spi: DMA not available, using PIO
+[    4.292398] rzv2h_rspi 12800000.spi: probed
+[    4.296713] tpm_tis_spi spi0.0: 2.0 TPM (device-id 0x83, rev-id 2)
+[    4.305885] tpm tpm0: A TPM error (256) occurred attempting the self test
+[    4.315350] tpm tpm0: starting up the TPM manually

@@ -1,0 +1,381 @@
+Sat Dec  5 06:23:49 UTC 2026
+Linux onekiwi-rzv2h-8gb 6.1.141-cip43-yocto-standard #1 SMP PREEMPT Thu Nov 19 02:02:04 UTC 2026 aarch64 GNU/Linux
+/usr/bin/openssl
+/usr/bin/tpm2_getrandom
+
+================ 1. Driver ================
+$ dmesg | grep -i -E "tpm|rspi|12800000"
+[    4.278985] rzv2h_rspi 12800000.spi: dma_request_slave_channel_compat failed
+[    4.286025] rzv2h_rspi 12800000.spi: DMA not available, using PIO
+[    4.292398] rzv2h_rspi 12800000.spi: probed
+[    4.296713] tpm_tis_spi spi0.0: 2.0 TPM (device-id 0x83, rev-id 2)
+[    4.305885] tpm tpm0: A TPM error (256) occurred attempting the self test
+[    4.315350] tpm tpm0: starting up the TPM manually
+[   10.364778] systemd[1]: systemd 255.21^ running in system mode (+PAM -AUDIT -SELINUX -APPARMOR +IMA -SMACK +SECCOMP -GCRYPT -GNUTLS -OPENSSL +ACL +BLKID -CURL -ELFUTILS -FIDO2 -IDN2 -IDN -IPTC +KMOD -LIBCRYPTSETUP +LIBFDISK -PCRE2 -PWQUALITY -P11KIT -QRENCODE -TPM2 -BZIP2 -LZ4 -XZ -ZLIB +ZSTD -BPF_FRAMEWORK -XKBCOMMON +UTMP +SYSVINIT default-hierarchy=unified)
+rc=0
+$ readlink -f /sys/bus/spi/devices/spi0.0
+/sys/devices/platform/soc/12800000.spi/spi_master/spi0/spi0.0
+rc=0
+$ ls /sys/bus/spi/drivers/tpm_tis_spi/
+bind
+spi0.0
+uevent
+unbind
+rc=0
+$ cat /sys/kernel/debug/pinctrl/*/pinmux-pins 2>/dev/null | grep -E "P9_[0-3]|pin 7[2-5] "
+pin 72 (P90): device 12800000.spi function rspi0-tpm group rspi0-tpm
+pin 73 (P91): device 12800000.spi function rspi0-tpm group rspi0-tpm
+pin 74 (P92): device 12800000.spi function rspi0-tpm group rspi0-tpm
+pin 75 (P93): GPIO 10410000.pinctrl:491
+rc=0
+
+================ 2. Device node + version ================
+$ ls -l /dev/tpm0 /dev/tpmrm0
+crw------- 1 root root  10,   224 Dec  5 06:06 /dev/tpm0
+crw------- 1 root root 253, 65536 May 29  2025 /dev/tpmrm0
+rc=0
+$ cat /sys/class/tpm/tpm0/tpm_version_major
+2
+rc=0
+
+================ 3. Chip info ================
+$ tpm2_getcap properties-fixed | grep -A3 -E "TPM2_PT_FAMILY_INDICATOR|TPM2_PT_REVISION|TPM2_PT_MANUFACTURER|TPM2_PT_VENDOR_STRING_1|TPM2_PT_VENDOR_STRING_2|TPM2_PT_FIRMWARE_VERSION_1|TPM2_PT_YEAR|TPM2_PT_DAY_OF_YEAR"
+TPM2_PT_FAMILY_INDICATOR:
+  raw: 0x322E3000
+  value: "2.0"
+TPM2_PT_LEVEL:
+--
+TPM2_PT_REVISION:
+  raw: 0xB7
+  value: 1.83
+TPM2_PT_DAY_OF_YEAR:
+  raw: 0xAC
+TPM2_PT_YEAR:
+  raw: 0x7E8
+TPM2_PT_MANUFACTURER:
+  raw: 0x5345414C
+  value: "SEAL"
+TPM2_PT_VENDOR_STRING_1:
+  raw: 0x51566175
+  value: "QVau"
+TPM2_PT_VENDOR_STRING_2:
+  raw: 0x6C742054
+  value: "lt T"
+TPM2_PT_VENDOR_STRING_3:
+--
+TPM2_PT_FIRMWARE_VERSION_1:
+  raw: 0x10000
+TPM2_PT_FIRMWARE_VERSION_2:
+  raw: 0x1010102
+rc=0
+
+================ 4. RNG ================
+$ cat /sys/class/misc/hw_random/rng_current
+tpm-rng-0
+rc=0
+$ head -c 16 /dev/hwrng | od -An -tx1
+ d4 cf de 6d 3d 8b 74 e6 51 77 1e bc cd 46 03 f4
+rc=0
+$ tpm2_getrandom 16 --hex; echo
+28fb66a2038c944ca1be0c535a7579c2
+rc=0
+
+================ 5. EK certificates (read only) ================
+$ tpm2_nvreadpublic | grep "^0x1c"
+0x1c00002:
+0x1c0000a:
+0x1c00016:
+rc=0
+$ tpm2_nvread -C o -o ek_rsa.der 0x1c00002
+WARN: Reading full size of the NV index
+rc=0
+$ openssl x509 -inform DER -in ek_rsa.der -noout -subject -issuer -dates
+subject=CN=SealSQ TPM DEMO EK 2048, serialNumber=35533348364A20202020202001012C3230323630363034303832353038FFFFFF, O=SealSQ, C=FR
+issuer=CN=SEALSQ TPM RSA 4096 Intermediate CA, O=SealSQ, C=CH
+notBefore=Jun  4 09:04:22 2026 GMT
+notAfter=Dec 31 23:59:59 9999 GMT
+rc=0
+$ tpm2_nvread -C o -o ek_ecc.der 0x1c0000a
+WARN: Reading full size of the NV index
+rc=0
+$ openssl x509 -inform DER -in ek_ecc.der -noout -subject -issuer -dates
+subject=CN=SealSQ TPM DEMO EK 256, serialNumber=35533348364A20202020202001012C3230323630363034303832353038FFFFFF, O=SealSQ, C=FR
+issuer=CN=SEALSQ TPM P384 Intermediate CA, O=SealSQ, C=CH
+notBefore=Jun  4 09:04:22 2026 GMT
+notAfter=Dec 31 23:59:59 9999 GMT
+rc=0
+$ tpm2_nvread -C o -o ek_p384.der 0x1c00016
+WARN: Reading full size of the NV index
+rc=0
+$ openssl x509 -inform DER -in ek_p384.der -noout -subject -issuer -dates
+subject=CN=SealSQ TPM DEMO EK 384, serialNumber=35533348364A20202020202001012C3230323630363034303832353038FFFFFF, O=SealSQ, C=FR
+issuer=CN=SEALSQ TPM P384 Intermediate CA, O=SealSQ, C=CH
+notBefore=Jun  4 09:04:21 2026 GMT
+notAfter=Dec 31 23:59:59 9999 GMT
+rc=0
+
+================ 6. EK public key == certificate ================
+$ tpm2_createek -c ek_ecc.ctx -G ecc -u ek_ecc.pem -f pem
+rc=0
+$ openssl x509 -inform DER -in ek_ecc.der -noout -pubkey > cert_ecc.pem
+rc=0
+chip ecc: 423904318324d8f37e553de97999e6993845aca8609f87a7f599586db07d4f7f
+cert ecc: 423904318324d8f37e553de97999e6993845aca8609f87a7f599586db07d4f7f
+MATCH ecc
+$ tpm2_flushcontext -t
+rc=0
+$ tpm2_createek -c ek_rsa.ctx -G rsa -u ek_rsa.pem -f pem
+rc=0
+$ openssl x509 -inform DER -in ek_rsa.der -noout -pubkey > cert_rsa.pem
+rc=0
+chip rsa: 195c12a3fd765c140a25c13be480e83855aa984b6bda9d1cfb61e80721268b3b
+cert rsa: 195c12a3fd765c140a25c13be480e83855aa984b6bda9d1cfb61e80721268b3b
+MATCH rsa
+$ tpm2_flushcontext -t
+rc=0
+
+================ 7. Create key, sign, verify ================
+$ tpm2_createprimary -C o -g sha256 -G ecc -c primary.ctx
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent|sensitivedataorigin|userwithauth|restricted|decrypt
+  raw: 0x30072
+type:
+  value: ecc
+  raw: 0x23
+curve-id:
+  value: NIST p256
+  raw: 0x3
+kdfa-alg:
+  value: null
+  raw: 0x10
+kdfa-halg:
+  value: (null)
+  raw: 0x0
+scheme:
+  value: null
+  raw: 0x10
+scheme-halg:
+  value: (null)
+  raw: 0x0
+sym-alg:
+  value: aes
+  raw: 0x6
+sym-mode:
+  value: cfb
+  raw: 0x43
+sym-keybits: 128
+x: 166d6d2bc3c5408888e92d0dbb94126a52c3b995b459c7cc96f9566f7ae06cf8
+y: f8819003cfe03f20d12afcd5782aac5b3093a856cd8b10a204dea495758bf344
+rc=0
+$ tpm2_create -C primary.ctx -G rsa -u key.pub -r key.priv
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent|sensitivedataorigin|userwithauth|decrypt|sign
+  raw: 0x60072
+type:
+  value: rsa
+  raw: 0x1
+exponent: 65537
+bits: 2048
+scheme:
+  value: null
+  raw: 0x10
+scheme-halg:
+  value: (null)
+  raw: 0x0
+sym-alg:
+  value: null
+  raw: 0x10
+sym-mode:
+  value: (null)
+  raw: 0x0
+sym-keybits: 0
+rsa: d9e3c86ae6f9032c13b5eb2b5b683106c5a1bb712ae7804719fd7e39c729737a5ba12032eee1bfd115f0392c83af5d4751cf00c4eb844a2e735b0ff0cb74cb301f650513a77f55cc01feee06c85c4de3d96b31a3dbe93491d3f6fc5d48e1ab174012fc83a8604d6ea1cf53f7938d95e4e844bde1e7c4d58fdc4b666a9f3eceda1ffc438992734727725a802452553b75cb80af9182344fa35fb8ea615777003b0ac7ad1cf14ecb7eed31ec4d974a5af37c1829b34b570de51a64b9440c93958a2a9f120d6883791e61e951a11e2ed029b8a45af944351efe158a54d6b58b739db6a6497d2c66e743f639c4db253b76fa6c5f4e85b44e9e16308459a21bda1075
+rc=0
+$ tpm2_load -C primary.ctx -u key.pub -r key.priv -c key.ctx
+name: 000b6ebebcc981bd1273ddb646310ca14db1a74076a958f89730ae19dc20d29f3183
+rc=0
+$ tpm2_sign -c key.ctx -g sha256 -o sig.bin msg.txt
+rc=0
+$ tpm2_verifysignature -c key.ctx -g sha256 -s sig.bin -m msg.txt
+rc=0
+$ tpm2_flushcontext -t
+rc=0
+
+================ 8. Seal / unseal ================
+$ tpm2_create -C primary.ctx -u seal.pub -r seal.priv -i secret.txt
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent|userwithauth
+  raw: 0x52
+type:
+  value: keyedhash
+  raw: 0x8
+algorithm: 
+  value: null
+  raw: 0x10
+keyedhash: e3a64af80de7324c13293b3e051b1925814fb1f2772f27dde4f660ad84b436fd
+rc=0
+$ tpm2_load -C primary.ctx -u seal.pub -r seal.priv -c seal.ctx
+name: 000b6758282a74cf3b97b18848b9f6c9982144d2ad0c9a5b9b57fdc2dcbf84e52cab
+rc=0
+$ tpm2_unseal -c seal.ctx
+secret
+rc=0
+$ tpm2_flushcontext -t
+rc=0
+
+================ 9. NV write / read (index 0x1500016) ================
+$ tpm2_nvdefine -C o -s 32 -a "ownerread|ownerwrite" 0x1500016
+nv-index: 0x1500016
+rc=0
+$ tpm2_nvwrite -C o -i nv.txt 0x1500016
+rc=0
+$ tpm2_nvread -C o -s 15 0x1500016; echo
+onekiwi-nv-test
+rc=0
+$ tpm2_nvundefine -C o 0x1500016
+rc=0
+
+================ 10. PCR-bound seal (PCR 16) ================
+$ tpm2_pcrreset 16
+rc=0
+$ tpm2_pcrextend 16:sha256=$(echo -n fw-v1 | sha256sum | cut -d" " -f1)
+rc=0
+$ tpm2_pcrread sha256:16
+  sha256:
+    16: 0x16D9BAD1259013B37E5606787FF3BD153D50A6414CBAF5933D5581735D40FFE1
+rc=0
+$ tpm2_createprimary -C o -c p.ctx
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent|sensitivedataorigin|userwithauth|restricted|decrypt
+  raw: 0x30072
+type:
+  value: rsa
+  raw: 0x1
+exponent: 65537
+bits: 2048
+scheme:
+  value: null
+  raw: 0x10
+scheme-halg:
+  value: (null)
+  raw: 0x0
+sym-alg:
+  value: aes
+  raw: 0x6
+sym-mode:
+  value: cfb
+  raw: 0x43
+sym-keybits: 128
+rsa: 9ba8297c9786b28b491b486f13f9f9848ecae3435e7f8b6017eba02ef0f2460659949e9e766d0ad2ca127b9d9ffe5eff7cfe38d694d4ec6533eb969b1ea6b979aa99f7e8c56142eadca1ab25e96ec2b109fc10c8222b0f7646a5b7ac3041e21b418c1143b7c93772724ac0f17f80ce1a8ede3f52638d07693dc9e50966ed1ae627c5cdd54d39ca5367e1e3baff95d43bebd229bddf000737c8c006f4a0dca05508bdc4b01edc948de11b9f4d06f206d3c3312e6233bf051415c13a9f8e5459dbc17c9bcbdefe8453fd3e85c8bc391e72661faced96f3e46e0bf298cfa5a7d07abe4269c8192f3f367580f415993a209b5162651587b2dcd6bf668b4feacea399
+rc=0
+$ tpm2_createpolicy --policy-pcr -l sha256:16 -L pcr.policy
+c631443f61b84b33f656e9d4932f47522af20b7de534d62f5199c5dfa01df148
+rc=0
+$ tpm2_create -C p.ctx -L pcr.policy -i s.txt -u s.pub -r s.priv
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent
+  raw: 0x12
+type:
+  value: keyedhash
+  raw: 0x8
+algorithm: 
+  value: null
+  raw: 0x10
+keyedhash: baec04649b0469475e8da10d71ee2d1874be5d5cc5fa71a57c6c682b8b149bc0
+authorization policy: c631443f61b84b33f656e9d4932f47522af20b7de534d62f5199c5dfa01df148
+rc=0
+$ tpm2_load -C p.ctx -u s.pub -r s.priv -c s.ctx
+name: 000bb411d48a12741ad366ee20fde18dc0c7ab900f783d54fa5c0b09458b5ec55fe0
+rc=0
+$ tpm2_unseal -c s.ctx -p pcr:sha256:16; echo
+bimat
+rc=0
+--- change PCR 16, unseal must FAIL ---
+$ tpm2_pcrextend 16:sha256=$(echo -n hack | sha256sum | cut -d" " -f1)
+rc=0
+$ tpm2_unseal -c s.ctx -p pcr:sha256:16; echo
+WARNING:esys:/usr/src/debug/tpm2-tss/4.0.2/src/tss2-esys/api/Esys_Unseal.c:295:Esys_Unseal_Finish() Received TPM Error 
+ERROR:esys:/usr/src/debug/tpm2-tss/4.0.2/src/tss2-esys/api/Esys_Unseal.c:98:Esys_Unseal() Esys Finish ErrorCode (0x0000099d) 
+ERROR: Esys_Unseal(0x99D) - tpm:session(1):a policy check failed
+ERROR: Unable to run tpm2_unseal
+
+rc=0
+$ tpm2_pcrreset 16
+rc=0
+$ tpm2_flushcontext -t
+rc=0
+
+================ 11. RSA encrypt/decrypt + hash ================
+$ tpm2_create -C p.ctx -G rsa2048 -u k.pub -r k.priv
+name-alg:
+  value: sha256
+  raw: 0xb
+attributes:
+  value: fixedtpm|fixedparent|sensitivedataorigin|userwithauth|decrypt|sign
+  raw: 0x60072
+type:
+  value: rsa
+  raw: 0x1
+exponent: 65537
+bits: 2048
+scheme:
+  value: null
+  raw: 0x10
+scheme-halg:
+  value: (null)
+  raw: 0x0
+sym-alg:
+  value: null
+  raw: 0x10
+sym-mode:
+  value: (null)
+  raw: 0x0
+sym-keybits: 0
+rsa: a7d6329f63bb0962001a082997f5f5d7ae7843abf759493571fda1a1b96d518ad95484abe1eb02322a694698c64a9b77ee91446176e27dce71156f50e1ed6eed7172b511969bcc476e8e69d4b294fe23d6a0d22d93921a8937039f84b981e2171ff7395cdfebf229eec8e70b2b24b6e2986a7cfbdf8d2f6ed0b0aa377f5f2384be3488678a47e196bd3671d9490955b38c0de8c25f5cf72f007ead25bef6ffb8e2675793947f7ddb34c758b023b75336db71882d5bd8f1e25e25851a2d574bcf8e97184a45091d8426b2fc46dc13ea9b9f078dffea45b4f8ec7ace232065c8a3e2102dcda50621fb7034f48d33c8e871a6212c38098f0981bc171785b6ee2fbd
+rc=0
+$ tpm2_load -C p.ctx -u k.pub -r k.priv -c k.ctx
+name: 000b4774fd85b4b7a0dea84ea7fabccbd7d1990a3cbcaf2551258d4ba3ffdcdedea5
+rc=0
+$ tpm2_rsaencrypt -c k.ctx -o m.enc m.txt
+rc=0
+$ tpm2_rsadecrypt -c k.ctx -o m.dec m.enc
+rc=0
+$ cat m.dec; echo
+hello tpm
+rc=0
+$ tpm2_hash -g sha256 -o h.bin m.txt
+rc=0
+$ od -An -tx1 h.bin | tr -d " \n"; echo
+4f131016d0780f28132c7502418b185ffcbab0b1f731c201bd0d630cd2aa91e3
+rc=0
+$ sha256sum m.txt
+4f131016d0780f28132c7502418b185ffcbab0b1f731c201bd0d630cd2aa91e3  m.txt
+rc=0
+$ tpm2_flushcontext -t
+rc=0
+
+================ 12A. Persist key 0x81000001 (check after reboot) ================
+$ tpm2_getcap handles-persistent
+- 0x81000001
+rc=0
+0x81000001 ALREADY EXISTS - not touched, step 12 skipped
+
+================ 13. Stress 1000x tpm2_getrandom ================
+done 1000/1000 in 32 s
+
+PART 1 DONE - now: reboot, then: sh tpm_test_v2h.sh after
