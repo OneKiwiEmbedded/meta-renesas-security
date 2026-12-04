@@ -1,0 +1,20 @@
+
+# ===================== TPM 2.0 + ChipDNA (meta-renesas-security) =====================
+# Nối khối này vào CUỐI build/conf/local.conf  (cú pháp scarthgap: ":append")
+#   tpm2-tools / tpm2-abrmd / libtss2-* : từ meta-security/meta-tpm (scarthgap)
+#   libtss2-tcti-device phải ghi rõ vì tpm2-tools dlopen() lúc chạy
+#   openssl-bin                     : test bước 5-6 (đọc EK certificate)
+#   i2c-tools, python3-core/ctypes  : test ChipDNA (i2c_scan.py, chipdna_test.py)
+DISTRO_FEATURES:append = " tpm2"
+IMAGE_INSTALL:append = " \
+    tpm2-tools \
+    tpm2-abrmd \
+    libtss2 \
+    libtss2-mu \
+    libtss2-tcti-device \
+    openssl-bin \
+    i2c-tools \
+    python3-core \
+    python3-ctypes \
+"
+# ======================================================================================

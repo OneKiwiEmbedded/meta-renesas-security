@@ -1,0 +1,4 @@
+# Thêm 2 dòng này vào CUỐI biến BBLAYERS trong build/conf/bblayers.conf
+# (đường dẫn tính từ thư mục build/, sửa lại nếu layer để chỗ khác)
+  ${TOPDIR}/../meta-security/meta-tpm \
+  ${TOPDIR}/../meta-renesas-security \

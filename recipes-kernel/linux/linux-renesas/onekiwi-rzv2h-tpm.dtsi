@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * TPM 2.0 (SLM9670 footprint / SEALSQ QVault TPM 183) on RSPI0
+ * OneKiwi SOM RZ/V2H - AI SDK 6.0 (kernel 6.1, driver spi-rzv2h-rspi)
+ *
+ * Schematic net    RZ/V2H pin   Function
+ *   SPI1_MOSI      P9_0         MOSIA  (RSPI0, func 1)
+ *   SPI1_MISO      P9_1         MISOA  (RSPI0, func 1)
+ *   SPI1_MCLK      P9_2         RSPCKA (RSPI0, func 1)
+ *   SPI1_SSL0      P9_3         GPIO chip-select (TPM TIS needs CS held
+ *                               across messages; the native SSL is released
+ *                               when SPE is cleared after each message)
+ *   IRQ6/P96       P9_6         SLM_IRQ# - optional, polling by default
+ *   SPI1_SSL2/P95  P9_5         SLM_RST# - left untouched
+ *
+ * NOTE: "SPI1" is only the schematic net name. The "A" pin group
+ * (MOSIA/MISOA/RSPCKA/SSLA0) belongs to RSPI0 = rspi0 @ 0x12800000.
+ * The SDK 6.0 board DTS puts these pins on &rsci_spi1 (RSCI1 @ 0x12801000,
+ * a different controller) with a spidev -> disabled here.
+ *
+ * DMA is removed from rspi0: TPM frames are short (<= 64 bytes) at 1 MHz,
+ * polled PIO is deterministic.
+ *
+ * Appended to onekiwi-rzv2h-{4gb,8gb,16gb}.dts by meta-renesas-security.
+ * ChipDNA (DS2477 on &i2c8, P0_6/P0_7) is already enabled by the board DTS.
+ */
+
+/ {
+	aliases {
+		spi0 = &rspi0;	/* TPM is always spi0.0 */
+	};
+};
+
+&rsci_spi1 {
+	status = "disabled";
+};
+
+&pinctrl {
+	rspi0_tpm_pins: rspi0-tpm {
+		pinmux = <RZG2L_PORT_PINMUX(9, 0, 1)>,	/* MOSIA  */
+			 <RZG2L_PORT_PINMUX(9, 1, 1)>,	/* MISOA  */
+			 <RZG2L_PORT_PINMUX(9, 2, 1)>;	/* RSPCKA */
+	};
+};
+
+&rspi0 {
+	pinctrl-0 = <&rspi0_tpm_pins>;
+	pinctrl-names = "default";
+	cs-gpios = <&pinctrl RZG2L_GPIO(9, 3) GPIO_ACTIVE_LOW>;
+	/delete-property/ dmas;
+	/delete-property/ dma-names;
+	status = "okay";
+
+	tpm: tpm@0 {
+		compatible = "infineon,slb9670", "tcg,tpm_tis-spi";
+		reg = <0>;
+		/* Bring-up at 1 MHz (same as SDK 5.20); TPM max is 33 MHz */
+		spi-max-frequency = <1000000>;
+
+		/* Enable after polling mode works:
+		interrupt-parent = <&pinctrl>;
+		interrupts = <RZG2L_GPIO(9, 6) IRQ_TYPE_LEVEL_LOW>;
+		*/
+	};
+};

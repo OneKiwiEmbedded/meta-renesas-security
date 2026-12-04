@@ -1,0 +1,133 @@
+From: quangdinhxuan
+Subject: [PATCH] spi: rzv2h-rspi: allow cs-gpios and poll PIO transfers
+
+tpm_tis_spi keeps the chip select asserted between messages (cs_change=1
+for header, wait states and data). The native SSL is released when SPE is
+cleared in unprepare_message, so the TPM needs a GPIO chip select. Set
+use_gpio_descriptors so "cs-gpios" in the device tree is honoured.
+
+PIO wrote up to a FIFO of TX words, then waited for SPCEND/SPRF with edge
+interrupts enabled only after reading SPSR (a flag set in between is never
+signalled) and never cleared CENDF between FIFO loops, so the RX FIFO could
+be read before the data had arrived. Transfer one word out / one word in and
+poll SPSR (100 ms timeout). Same fix as the SDK 5.20 spi-rspi-v2h driver,
+where it made tpm_tis_spi pass 13/13 TPM tests.
+
+---
+--- a/drivers/spi/spi-rzv2h-rspi.c
++++ b/drivers/spi/spi-rzv2h-rspi.c
+@@ -15,6 +15,7 @@
+ #include <linux/of_device.h>
+ #include <linux/interrupt.h>
+ #include <linux/io.h>
++#include <linux/iopoll.h>
+ #include <linux/limits.h>
+ #include <linux/log2.h>
+ #include <linux/math.h>
+@@ -513,57 +514,51 @@
+ 		return readb(rspi->base + RSPI_SPDR);
+ }
+ 
++/*
++ * PIO: one word out, one word in, polling SPSR.
++ *
++ * The original code wrote up to a FIFO of TX words and then waited for
++ * SPCEND/SPRF via edge interrupts enabled *after* reading SPSR, and it never
++ * cleared CENDF between FIFO loops. With tpm_tis_spi (many short messages,
++ * 64-byte frames) this gives random "receive timeout" or reads the RX FIFO
++ * before the data has arrived. Polling one word at a time is robust and fast
++ * enough for low speed devices (TPM at 1 MHz). Same fix as the SDK 5.20
++ * spi-rspi-v2h driver.
++ */
++#define RZV2H_RSPI_POLL_TIMEOUT_US	100000
++
+ static int rzv2h_rspi_pio_transfer(struct rzv2h_rspi_priv *rspi,
+ 				   const void *txbuf, void *rxbuf,
+ 				   unsigned int len, u16 error)
+ {
+ 	unsigned int words = len / rspi->bytes_per_word;
+-	int ret, count, loop, loop_count, remained_words, words_per_loop;
+-
+-	if (words % RSPI_FIFO_SIZE)
+-		loop = words / RSPI_FIFO_SIZE + 1;
+-	else
+-		loop = words / RSPI_FIFO_SIZE;
++	unsigned int count;
++	u16 spsr;
++	int ret;
+ 
+-	for (loop_count = 0; loop_count < loop; loop_count++) {
+-		remained_words = words - loop_count * RSPI_FIFO_SIZE;
+-		words_per_loop = (remained_words > RSPI_FIFO_SIZE) ?
+-				  RSPI_FIFO_SIZE : remained_words;
+-
+-		if (txbuf) {
+-			for (count = 0; count < words_per_loop; count++) {
+-				writew(SPSRC_SPTEFC, rspi->base + RSPI_SPSRC);
+-				ret = rspi_wait_for_tx_empty(rspi);
+-				if (ret < 0) {
+-					dev_err(&rspi->controller->dev, "transmit timeout\n");
+-					return ret;
+-				}
+-				rzv2h_rspi_send(rspi, txbuf, count + loop_count * RSPI_FIFO_SIZE);
+-			}
++	for (count = 0; count < words; count++) {
++		/* RX FIFO is empty here: clearing SPRF cannot lose data */
++		writew(SPSRC_SPRFC | SPSRC_SPTEFC, rspi->base + RSPI_SPSRC);
++
++		ret = readw_poll_timeout(rspi->base + RSPI_SPSR, spsr,
++					 spsr & RSPI_SPSR_SPTEF, 0,
++					 RZV2H_RSPI_POLL_TIMEOUT_US);
++		if (ret) {
++			dev_err(&rspi->controller->dev,
++				"transmit timeout %u\n", count);
++			return ret;
+ 		}
++		rzv2h_rspi_send(rspi, txbuf, count);
+ 
+-		if (rxbuf) {
+-			ret = rspi_wait_for_communication_end(rspi);
+-			for (count = 0; count < words_per_loop; count++) {
+-				if (ret < 0) {
+-					writew(SPSRC_SPRFC, rspi->base + RSPI_SPSRC);
+-					ret = rspi_wait_for_rx_full(rspi);
+-					if (ret < 0) {
+-						dev_err(&rspi->controller->dev,
+-							"receive timeout %d\n", count);
+-						return ret;
+-					}
+-				}
+-
+-				ret = rzv2h_rspi_receive(rspi, rxbuf,
+-							count + loop_count * RSPI_FIFO_SIZE);
+-				if (ret) {
+-					error = SPI_TRANS_FAIL_IO;
+-					return ret;
+-				}
+-
+-			}
++		ret = readw_poll_timeout(rspi->base + RSPI_SPSR, spsr,
++					 spsr & RSPI_SPSR_SPRF, 0,
++					 RZV2H_RSPI_POLL_TIMEOUT_US);
++		if (ret) {
++			dev_err(&rspi->controller->dev,
++				"receive timeout %u\n", count);
++			return ret;
+ 		}
++		rzv2h_rspi_receive(rspi, rxbuf, count);
+ 	}
+ 
+ 	return 0;
+@@ -856,6 +851,12 @@
+ 	controller->num_chipselect = 4;
+ 	controller->flags = SPI_CONTROLLER_MUST_RX | SPI_CONTROLLER_MUST_TX;
+ 	controller->transfer_one = rzv2h_rspi_transfer_one;
++	/*
++	 * Allow cs-gpios: the native SSL is released when SPE is cleared in
++	 * unprepare_message, but tpm_tis_spi needs CS held across messages
++	 * (cs_change = 1 between header, wait states and data).
++	 */
++	controller->use_gpio_descriptors = true;
+ 	controller->min_speed_hz = rzv2h_rspi_calc_bitrate(tclk_rate,
+ 							   RSPI_SPBR_SPR_MAX,
+ 							   RSPI_SPCMD_BRDV_MAX);
